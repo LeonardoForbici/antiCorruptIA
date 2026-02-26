@@ -1,0 +1,755 @@
+================================================================================
+  antiCorruptIA — Documentação Completa
+  Plataforma de Análise de Integridade Pública
+  Versão 1.0.0 | Última atualização: 2026-02-26
+================================================================================
+
+
+================================================================================
+  1. VISÃO GERAL
+================================================================================
+
+antiCorruptIA é uma plataforma open-source de análise de corrupção e relações
+que roda 100% localmente no Windows. Utiliza Neo4j para grafos, Ollama para IA
+local, React para frontend e Node.js/Express para backend.
+
+Objetivo:
+  - Importar dados públicos brasileiros (CNPJ, Transparência, TSE, IBGE)
+  - Criar grafos de relacionamento entre entidades
+  - Visualizar relações em grafo interativo
+  - Usar IA local para análise de risco de corrupção
+  - Detectar padrões suspeitos automaticamente
+  - Gerar scores de risco com explicações
+
+Stack Tecnológica:
+  Backend:   Node.js + TypeScript + Express
+  Frontend:  React + Vite + TailwindCSS
+  Banco:     Neo4j Community Edition (grafo)
+  IA:        Ollama (local) — modelos llama3.1 e deepseek-coder
+  Grafos:    Cytoscape.js
+  Mapas:     Leaflet.js
+
+
+================================================================================
+  2. ESTRUTURA DO PROJETO
+================================================================================
+
+antiCorruptIA/
+├── .env.example                    # Exemplo de variáveis de ambiente
+├── .gitignore                      # Arquivos ignorados pelo Git
+├── README.md                       # README do projeto
+├── docker-compose.yml              # Docker para Neo4j + Ollama
+│
+├── backend/                        # API REST (Node.js + Express + TypeScript)
+│   ├── package.json
+│   ├── tsconfig.json
+│   ├── .env                        # Configurações locais
+│   └── src/
+│       ├── index.ts                # Entry point — servidor Express + todas as rotas
+│       ├── neo4j.ts                # Driver e conexão Neo4j
+│       ├── ollama.ts               # Cliente Ollama legado (queries simples)
+│       ├── graph.service.ts        # CRUD de entidades e relacionamentos no Neo4j
+│       ├── graph.builder.ts        # Criação em batch, índices, merge de entidades
+│       ├── import.service.ts       # Importação de JSON/CSV via upload
+│       ├── investigation.service.ts # Serviços para workspace de investigação
+│       ├── entity.resolver.ts      # Resolução e deduplicação de entidades
+│       ├── job.queue.ts            # Fila de jobs para importações assíncronas
+│       │
+│       ├── ai/                     # Camada de IA com Ollama
+│       │   ├── index.ts            # Barrel — exporta singleton aiService
+│       │   ├── ollama.client.ts    # Cliente HTTP: timeout, retry, extração JSON
+│       │   └── ollama.service.ts   # OllamaService: 5 métodos de análise
+│       │
+│       ├── analysis/               # Motor de análise
+│       │   ├── risk.engine.ts      # Motor de risco por entidade
+│       │   └── suspicious.detector.ts # Detecção de padrões suspeitos
+│       │
+│       ├── importers/              # Importadores de dados públicos
+│       │   ├── download.util.ts    # Utilitário de download com progresso/ETA
+│       │   ├── ibge.importer.ts    # Estados e cidades do IBGE
+│       │   ├── cnpj.importer.ts    # CNPJ da Receita Federal
+│       │   ├── transparencia.importer.ts # Portal da Transparência
+│       │   └── tse.importer.ts     # TSE — candidatos e bens
+│       │
+│       ├── normalization/          # Normalização de dados
+│       │   ├── normalizeCompany.ts # CNPJ, razão social
+│       │   └── normalizePerson.ts  # CPF, nomes
+│       │
+│       └── workers/                # Background workers
+│           └── risk.worker.ts      # Worker automático de análise de risco
+│
+└── frontend/                       # Interface React + Vite + TailwindCSS
+    ├── package.json
+    ├── tsconfig.json
+    ├── vite.config.ts
+    ├── index.html
+    └── src/
+        ├── main.tsx                # Entry point React
+        ├── App.tsx                 # Componente raiz com navegação
+        ├── index.css               # Estilos globais + design system
+        │
+        ├── components/             # Componentes de UI
+        │   ├── Sidebar.tsx         # Barra lateral de navegação
+        │   ├── Dashboard.tsx       # Dashboard com métricas
+        │   ├── GraphView.tsx       # Visualização de grafo (Cytoscape.js)
+        │   ├── ImportPanel.tsx     # Painel de importação manual
+        │   ├── ImportDashboard.tsx # Dashboard de importação com dados públicos
+        │   ├── AnalysisPanel.tsx   # Painel de análise IA
+        │   ├── EntityPanel.tsx     # Detalhes da entidade (componente base)
+        │   └── SuspiciousEntities.tsx # Lista de entidades suspeitas
+        │
+        ├── features/
+        │   ├── investigation/      # Workspace de investigação (estilo Palantir)
+        │   │   ├── GraphInvestigation.tsx  # Grafo interativo com expand
+        │   │   ├── MapView.tsx             # Mapa Leaflet com entidades
+        │   │   ├── TimelineView.tsx        # Timeline de eventos
+        │   │   ├── SearchBar.tsx           # Busca com debounce
+        │   │   └── EntityPanel.tsx         # Detalhes da entidade (investigação)
+        │   └── workspace/
+        │       └── InvestigationWorkspace.tsx # Layout 4 painéis redimensionáveis
+        │
+        ├── services/
+        │   └── api.ts              # Cliente API (axios)
+        │
+        └── types/
+            └── cytoscape.d.ts      # Tipos para Cytoscape.js
+
+
+================================================================================
+  3. VARIÁVEIS DE AMBIENTE (.env)
+================================================================================
+
+Arquivo: backend/.env
+
+  # ===== Neo4j =====
+  NEO4J_URI=bolt://localhost:7687
+  NEO4J_USER=neo4j
+  NEO4J_PASSWORD=anticorruptia123
+
+  # ===== Ollama AI =====
+  OLLAMA_BASE_URL=http://localhost:11434
+  OLLAMA_MODEL=llama3.1
+  OLLAMA_CODER_MODEL=deepseek-coder
+
+  # ===== Server =====
+  PORT=3001
+
+  # ===== Data Directory (para datasets baixados) =====
+  DATA_DIR=./data
+
+
+================================================================================
+  4. INSTALAÇÃO E EXECUÇÃO
+================================================================================
+
+PRÉ-REQUISITOS:
+  - Node.js 18+ (recomendado 20+)
+  - Docker Desktop (para Neo4j) OU Neo4j instalado localmente
+  - Ollama (https://ollama.com/download)
+  - Git
+
+PASSO 1 — Clonar o repositório:
+  git clone https://github.com/<seu-usuario>/antiCorruptIA.git
+  cd antiCorruptIA
+
+PASSO 2 — Iniciar serviços externos:
+
+  Opção A — Docker (recomendado):
+    docker-compose up -d
+
+  Opção B — Manual:
+    - Neo4j: Baixar e instalar Community Edition
+      Acessar http://localhost:7474 para verificar
+    - Ollama: Instalar e executar:
+      ollama pull llama3.1
+      ollama pull deepseek-coder
+
+PASSO 3 — Backend:
+  cd backend
+  npm install
+  cp .env.example .env   (ajustar configurações se necessário)
+  npm run dev
+
+PASSO 4 — Frontend:
+  cd frontend
+  npm install
+  npm run dev
+
+PASSO 5 — Acessar:
+  Frontend: http://localhost:5173
+  Backend API: http://localhost:3001
+  Neo4j Browser: http://localhost:7474
+
+
+================================================================================
+  5. API — ENDPOINTS DO BACKEND
+================================================================================
+
+Porta padrão: 3001
+
+--- SISTEMA ---
+
+  GET  /health
+    - Retorna status do sistema (Neo4j, Ollama, Risk Worker)
+    - Resposta: { status, neo4j, ollama, ollamaModels, riskWorker }
+
+--- ENTIDADES ---
+
+  POST /entity
+    - Criar entidade
+    - Body: { name, type, properties }
+
+  GET  /entity/:name/relationships
+    - Buscar relacionamentos de uma entidade
+
+  GET  /search?q=<query>&type=<tipo>
+    - Buscar entidades por nome
+
+  GET  /stats
+    - Estatísticas gerais (total entidades, relacionamentos, etc.)
+
+--- RELACIONAMENTOS ---
+
+  POST /relationship
+    - Criar relacionamento
+    - Body: { from, to, type, properties }
+
+--- GRAFO ---
+
+  GET  /graph
+    - Retorna grafo completo para visualização
+
+--- IMPORTAÇÃO ---
+
+  POST /import/json
+    - Importar arquivo JSON (upload)
+    - Multipart form: file
+
+  POST /import/csv
+    - Importar arquivo CSV (upload)
+    - Multipart form: file
+
+  POST /import/sample
+    - Importar dados de exemplo pré-definidos
+
+--- IMPORTAÇÃO DE DADOS PÚBLICOS ---
+
+  POST /import/ibge
+    - Importar estados e cidades do IBGE (API pública)
+
+  POST /import/cnpj
+    - Importar dados CNPJ da Receita Federal
+    - Query: maxFiles (limitar quantidade de arquivos)
+
+  POST /import/cnpj/local
+    - Processar arquivos CNPJ já baixados localmente
+
+  POST /import/transparencia
+    - Importar dados do Portal da Transparência
+    - Query: year, month
+
+  POST /import/tse
+    - Importar dados do TSE (candidatos e bens)
+    - Query: year
+
+--- JOBS (FILA DE IMPORTAÇÃO) ---
+
+  GET  /jobs
+    - Listar todos os jobs de importação
+
+  GET  /jobs/:id
+    - Status de um job específico
+
+--- INVESTIGAÇÃO ---
+
+  GET  /graph/expand/:nodeId
+    - Expandir nó do grafo (retorna nós conectados)
+
+  GET  /entity/:id/timeline
+    - Timeline de eventos de uma entidade
+
+  GET  /entity/:id/detail
+    - Detalhes completos de uma entidade
+
+  GET  /map/entities
+    - Entidades geolocalizadas para o mapa
+
+  GET  /search/advanced?q=<query>&type=<tipo>&minRisk=<n>&limit=<n>
+    - Busca avançada com filtros
+
+--- ANÁLISE IA (LEGACY) ---
+
+  POST /analyze
+    - Análise básica de entidade (endpoint legado)
+    - Body: { entity }
+
+--- ANÁLISE IA (NOVA — OllamaService) ---
+
+  POST /ai/analyze
+    - Análise completa com score de risco estruturado
+    - Body: { entity, relationships }
+    - Resposta: { risk_score, risk_level, explanation, suspicious_flags, recommendations }
+
+  POST /ai/match
+    - Verificar se duas entidades são a mesma
+    - Body: { entityA, entityB }
+    - Resposta: { match_probability, reason, same_entity }
+
+  POST /ai/cypher
+    - Gerar query Cypher a partir de linguagem natural
+    - Body: { request }
+    - Resposta: { query, explanation, safe }
+
+  POST /ai/normalize
+    - Normalizar nome de entidade
+    - Body: { entity }
+    - Resposta: { normalized, original, aliases, type }
+
+  POST /ai/relationship
+    - Analisar um relacionamento específico
+    - Body: { from, to, relationType }
+    - Resposta: { risk_score, risk_level, explanation, pattern }
+
+  GET  /ai/models
+    - Listar modelos Ollama disponíveis
+    - Resposta: { available, models }
+
+--- RISCO ---
+
+  POST /risk/analyze/:name
+    - Análise de risco completa para uma entidade
+
+  GET  /risk/worker/status
+    - Status do worker automático de risco
+
+  POST /risk/worker/start
+    - Iniciar worker de risco
+
+  POST /risk/worker/stop
+    - Parar worker de risco
+
+--- PADRÕES SUSPEITOS ---
+
+  GET  /suspicious
+    - Detectar todos os padrões suspeitos no grafo
+
+  GET  /suspicious/entities?limit=<n>
+    - Listar entidades mais suspeitas
+
+  POST /suspicious/analyze
+    - Analisar padrão específico com IA
+    - Body: { pattern }
+
+
+================================================================================
+  6. MODELO DE DADOS — NEO4J
+================================================================================
+
+ENTIDADES (Label: Entity):
+  - name          (string, unique)  — Nome da entidade
+  - type          (string)          — PESSOA, EMPRESA, CIDADE, ESTADO, ORGAO_PUBLICO, CANDIDATO
+  - cpf           (string, indexed) — CPF (apenas pessoas)
+  - cnpj          (string, indexed) — CNPJ (apenas empresas)
+  - risk_score    (int, 0-100)      — Score de risco calculado
+  - risk_level    (string)          — LOW, MEDIUM, HIGH
+  - properties    (map)             — Propriedades adicionais
+
+RELACIONAMENTOS:
+  (:Person)-[:OWNS]->(:Company)           — Pessoa sócia de empresa
+  (:Company)-[:LOCATED_IN]->(:City)       — Empresa localizada em cidade
+  (:City)-[:IN_STATE]->(:State)           — Cidade pertence a estado
+  (:Person)-[:WORKS_FOR]->(:GovEntity)    — Pessoa trabalha em órgão
+  (:GovEntity)-[:PAYS]->(:Person)         — Órgão paga pessoa
+  (:Candidate)-[:RUNS_IN]->(:Election)    — Candidato concorre em eleição
+  (:Candidate)-[:DECLARES]->(:Asset)      — Candidato declara bem
+
+ÍNDICES CRIADOS AUTOMATICAMENTE:
+  - Entity(name) — UNIQUE
+  - Entity(cpf)
+  - Entity(cnpj)
+  - Entity(type)
+
+
+================================================================================
+  7. CAMADA DE IA — OLLAMA SERVICE
+================================================================================
+
+A camada de IA está em backend/src/ai/ e é composta por:
+
+1. OllamaClient (ollama.client.ts):
+   - Cliente HTTP de baixo nível para a API do Ollama
+   - Timeout via AbortController (padrão: 2 minutos)
+   - Retry com exponential backoff (3 tentativas)
+   - Extração robusta de JSON do output do LLM
+   - Log de tokens e duração
+
+2. OllamaService (ollama.service.ts):
+   - Classe de alto nível com 5 métodos:
+
+   a) analyzeEntity(entity, relationships)
+      Modelo: llama3.1
+      Retorna: risk_score (0-100), risk_level, explanation,
+               suspicious_flags[], recommendations[]
+      Fallback heurístico quando Ollama está offline
+
+   b) matchEntities(entityA, entityB)
+      Modelo: llama3.1
+      Retorna: match_probability (0-100), reason, same_entity
+      Fallback com comparação de strings
+
+   c) generateCypherQuery(request)
+      Modelo: deepseek-coder
+      Retorna: query (Cypher), explanation, safe
+      Bloqueia queries destrutivas (DELETE, DROP, SET, etc.)
+
+   d) normalizeEntity(entity)
+      Modelo: llama3.1
+      Retorna: normalized, original, aliases[], type
+      Fallback com normalização básica de texto
+
+   e) analyzeRelationship(from, to, relationType)
+      Modelo: llama3.1
+      Retorna: risk_score, risk_level, explanation, pattern
+
+3. Singleton (index.ts):
+   - Exporta instância única: aiService
+   - Exporta utilitários: ollamaHealthCheck, listModels
+
+CONFIGURAÇÃO:
+  OLLAMA_BASE_URL=http://localhost:11434  (URL do Ollama)
+  OLLAMA_MODEL=llama3.1                  (modelo de análise)
+  OLLAMA_CODER_MODEL=deepseek-coder      (modelo para código/Cypher)
+
+
+================================================================================
+  8. IMPORTADORES DE DADOS PÚBLICOS
+================================================================================
+
+Todos os importadores:
+  - Usam o job.queue.ts para tracking de progresso
+  - Mostram tamanho do arquivo e tempo estimado de download
+  - Têm fallback quando APIs estão indisponíveis
+  - Criam entidades e relacionamentos no Neo4j em batch
+
+--- IBGE (ibge.importer.ts) ---
+  Fonte: https://servicodados.ibge.gov.br/api/v1/localidades
+  Dados: 27 estados + ~5570 municípios
+  Grafo:
+    (:Entity {type:"ESTADO"})
+    (:Entity {type:"CIDADE"})
+    (:Cidade)-[:IN_STATE]->(:Estado)
+  Endpoint: POST /import/ibge
+
+--- CNPJ — Receita Federal (cnpj.importer.ts) ---
+  Fonte: https://dadosabertos.rfb.gov.br/CNPJ/
+  Dados: Empresas, Estabelecimentos, Sócios
+  Arquivos: ZIP com CSV (separador ;, encoding Latin-1)
+  Grafo:
+    (:Entity {type:"EMPRESA"})
+    (:Entity {type:"PESSOA"})
+    (:OWNS) — pessoa é sócia de empresa
+    (:LOCATED_IN) — empresa localizada em cidade
+  Recursos:
+    - Tenta 3 URLs mirrors automaticamente
+    - Download não-fatal (continua se um arquivo falhar)
+    - User-Agent para evitar bloqueio
+  Endpoint: POST /import/cnpj?maxFiles=<n>
+
+--- Transparência (transparencia.importer.ts) ---
+  Fonte: https://portaldatransparencia.gov.br/download-de-dados/servidores
+  Dados: Servidores públicos federais e pagamentos
+  Arquivos: ZIP com CSV (separador ;, encoding Latin-1)
+  Grafo:
+    (:Entity {type:"PESSOA"})
+    (:Entity {type:"ORGAO_PUBLICO"})
+    (:WORKS_FOR) — servidor trabalha em órgão
+    (:PAYS) — órgão paga servidor
+  Recursos:
+    - Headers de navegador para evitar 403
+    - Tenta até 6 meses anteriores automaticamente
+    - Fallback para arquivos locais
+  Endpoint: POST /import/transparencia?year=<n>&month=<n>
+
+--- TSE (tse.importer.ts) ---
+  Fonte: https://dadosabertos.tse.jus.br/
+  Dados: Candidatos e declarações de bens
+  Grafo:
+    (:Entity {type:"CANDIDATO"})
+    (:Entity {type:"BEM"})
+    (:DECLARES) — candidato declara bem
+   Endpoint: POST /import/tse?year=<n>
+
+--- Utilitário de Download (download.util.ts) ---
+  Funções:
+    downloadWithProgress(options) — Download com informações de progresso
+      1. HEAD request para obter tamanho
+      2. Calcula ETA (assume 2 MB/s)
+      3. Mostra progresso durante download
+      4. Após conclusão: mostra velocidade real
+    probeFileSize(url) — Verifica tamanho sem baixar
+    formatBytes(bytes) — Formata bytes (KB, MB, GB)
+    estimateTime(bytes) — Estima tempo de download
+
+
+================================================================================
+  9. FRONTEND — COMPONENTES
+================================================================================
+
+--- NAVEGAÇÃO ---
+
+  Sidebar.tsx
+    - Barra lateral com itens: Dashboard, Dados Públicos, Suspeitos,
+      Grafo, Análise IA, Investigação
+    - Indicadores de conexão Neo4j e Ollama (online/offline)
+
+  App.tsx
+    - Componente raiz com roteamento por estado
+    - Modo tela cheia para investigação (esconde header)
+
+--- DASHBOARD ---
+
+  Dashboard.tsx
+    - Métricas gerais: total entidades, relacionamentos, score médio
+    - Cards com estatísticas do sistema
+
+--- IMPORTAÇÃO ---
+
+  ImportPanel.tsx
+    - Upload manual de JSON/CSV
+    - Importação de dados de exemplo
+
+  ImportDashboard.tsx
+    - Cards para cada fonte de dados públicos (IBGE, CNPJ, Transparência, TSE)
+    - Status de progresso de importação em tempo real
+    - Contadores de registros, entidades e relacionamentos
+
+--- GRAFO ---
+
+  GraphView.tsx
+    - Visualização de grafo completo com Cytoscape.js
+    - Cores por tipo de entidade
+    - Zoom, pan, drag
+
+--- ANÁLISE ---
+
+  AnalysisPanel.tsx
+    - Análise de entidade com IA
+    - Input de entidade → resultado com score de risco
+
+  SuspiciousEntities.tsx
+    - Lista de entidades com padrões suspeitos
+    - Detecção automática de concentração, laranjas, etc.
+
+--- WORKSPACE DE INVESTIGAÇÃO (estilo Palantir Gotham) ---
+
+  InvestigationWorkspace.tsx
+    - Layout de 4 painéis redimensionáveis:
+      1. Esquerda: SearchBar (busca + filtros)
+      2. Centro: Tabs (Grafo + Mapa)
+      3. Inferior: TimelineView
+      4. Direita: EntityPanel (detalhes)
+
+  GraphInvestigation.tsx
+    - Grafo interativo com Cytoscape.js
+    - Click-to-expand: carrega nós conectados dinamicamente
+    - Bordas coloridas por nível de risco
+    - Tooltips com informações
+
+  MapView.tsx
+    - Mapa Leaflet com tiles escuros (CartoDB Dark Matter)
+    - Marcadores circulares com tamanho proporcional ao risco
+    - Centrado no Brasil
+
+  TimelineView.tsx
+    - Timeline vertical de eventos cronológicos
+    - Pagamentos, contratos, mudanças de proprietário
+
+  SearchBar.tsx
+    - Busca com debounce (300ms)
+    - Filtro por tipo de entidade
+    - Scores de risco nos resultados
+
+  EntityPanel.tsx (investigação)
+    - Detalhes da entidade selecionada
+    - Gauge de risco visual
+    - Lista de relacionamentos
+    - Ações: analisar risco, expandir grafo
+
+
+================================================================================
+  10. DETECÇÃO DE PADRÕES SUSPEITOS
+================================================================================
+
+O sistema detecta automaticamente 8 tipos de padrões:
+
+  1. CONCENTRAÇÃO DE CONTRATOS
+     Entidades com número anormal de contratos/relacionamentos
+
+  2. EMPRESAS LARANJA
+     Empresas com sócios repetidos ou capital social muito baixo
+
+  3. RELAÇÕES GOVERNO-EMPRESA
+     Servidores públicos com vínculos a empresas
+
+  4. PAGAMENTOS DUPLICADOS
+     Mesmo valor pago para mesma pessoa por diferentes órgãos
+
+  5. CONFLITO DE INTERESSE
+     Pessoa é sócia de empresa que recebe do governo
+
+  6. REDE DE PARENTESCO
+     Múltiplas relações familiares em mesma estrutura
+
+  7. MOVIMENTAÇÃO ATÍPICA
+     Alterações societárias frequentes em curto período
+
+  8. DOAÇÕES SUSPEITAS
+     Doações de campanha vinculadas a contratos públicos
+
+Motor de Risco (risk.engine.ts):
+  - Calcula score 0-100 por entidade
+  - Combina análise heurística + IA (quando disponível)
+  - Salva score e nível no Neo4j
+
+Worker de Risco (risk.worker.ts):
+  - Roda automaticamente a cada 60 segundos
+  - Analisa entidades sem score
+  - Endpoints: /risk/worker/start, /risk/worker/stop, /risk/worker/status
+
+
+================================================================================
+  11. DOCKER COMPOSE
+================================================================================
+
+  docker-compose.yml configura:
+
+  neo4j:
+    - Imagem: neo4j:5-community
+    - Portas: 7474 (HTTP), 7687 (Bolt)
+    - Credenciais: neo4j / anticorruptia123
+    - Plugin APOC habilitado
+    - Volume persistente para dados
+
+  ollama:
+    - Imagem: ollama/ollama:latest
+    - Porta: 11434
+    - Volume persistente para modelos
+
+  Comandos:
+    docker-compose up -d        # Iniciar
+    docker-compose down         # Parar
+    docker-compose logs -f      # Ver logs
+
+
+================================================================================
+  12. SCRIPTS DISPONÍVEIS
+================================================================================
+
+BACKEND (cd backend/):
+  npm run dev     — Inicia servidor de desenvolvimento (tsx watch)
+  npm run build   — Compila TypeScript para dist/
+  npm start       — Inicia servidor de produção (dist/index.js)
+
+FRONTEND (cd frontend/):
+  npm run dev     — Inicia Vite dev server
+  npm run build   — Build de produção
+  npm run preview — Preview do build de produção
+  npm run lint    — Verificação de lint (ESLint)
+
+
+================================================================================
+  13. DEPENDÊNCIAS
+================================================================================
+
+BACKEND:
+  Produção:
+    express          4.21.2    — Framework HTTP
+    cors             2.8.5     — Cross-Origin Resource Sharing
+    dotenv           16.4.7    — Variáveis de ambiente
+    neo4j-driver     5.27.0    — Driver Neo4j
+    multer           1.4.5     — Upload de arquivos
+    csv-parse        5.6.0     — Parser CSV
+    iconv-lite       0.7.2     — Conversão de encoding (Latin-1)
+    unzipper         0.12.3    — Extrair ZIP
+
+  Desenvolvimento:
+    typescript       5.7.3     — Compilador TypeScript
+    tsx              4.19.2    — Runner TypeScript (dev)
+    @types/*                   — Tipos TypeScript
+
+FRONTEND:
+  Produção:
+    react            19.2.0    — Framework UI
+    react-dom        19.2.0    — React DOM
+    axios            1.13.5    — Cliente HTTP
+    cytoscape        3.33.1    — Visualização de grafos
+    tailwindcss      4.2.1     — Framework CSS
+    leaflet          1.9.4     — Mapas
+    react-leaflet    5.0.0     — Leaflet para React
+
+  Desenvolvimento:
+    vite             7.3.1     — Build tool
+    typescript       5.9.3     — Compilador TypeScript
+    eslint           9.39.1    — Linter
+    @vitejs/plugin-react       — Plugin React para Vite
+
+
+================================================================================
+  14. GUIA DE TROUBLESHOOTING
+================================================================================
+
+PROBLEMA: Neo4j Offline
+  Causa: Serviço Neo4j não está rodando
+  Solução:
+    docker-compose up -d neo4j
+    OU instalar Neo4j localmente e iniciar o serviço
+  Verificar: http://localhost:7474
+
+PROBLEMA: Ollama Offline
+  Causa: Ollama não está instalado ou não está rodando
+  Solução:
+    1. Instalar: https://ollama.com/download
+    2. Baixar modelos: ollama pull llama3.1 && ollama pull deepseek-coder
+    3. Verificar: ollama list
+  Verificar: http://localhost:11434
+
+PROBLEMA: IBGE — Cannot read properties of null
+  Causa: Alguns municípios retornam dados incompletos
+  Solução: Já corrigido com extractUF() e optional chaining
+
+PROBLEMA: CNPJ — fetch failed
+  Causa: URL da Receita Federal mudou
+  Solução: O sistema agora tenta 3 URLs mirrors automaticamente
+
+PROBLEMA: Transparência — 403 Forbidden
+  Causa: Portal bloqueia requests sem headers de navegador
+  Solução: Headers de navegador adicionados + fallback para meses anteriores
+
+PROBLEMA: Importação muito lenta
+  Causa: Arquivos CNPJ são grandes (400MB+ cada)
+  Solução:
+    - Usar maxFiles=1 para testar: POST /import/cnpj?maxFiles=1
+    - Ou baixar manualmente e usar /import/cnpj/local
+
+
+================================================================================
+  15. CONTRIBUIÇÃO
+================================================================================
+
+1. Fork o repositório
+2. Crie uma branch: git checkout -b feature/minha-feature
+3. Faça commits: git commit -m "feat: descrição"
+4. Push: git push origin feature/minha-feature
+5. Abra um Pull Request
+
+Convenções:
+  - TypeScript strict mode
+  - Nomes de variáveis em camelCase
+  - Nomes de componentes React em PascalCase
+  - Mensagens de commit em inglês
+  - Código documentado com JSDoc/TSDoc
+
+
+================================================================================
+  FIM DA DOCUMENTAÇÃO
+================================================================================

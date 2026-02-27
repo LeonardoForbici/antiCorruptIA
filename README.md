@@ -1,164 +1,206 @@
-# 🛡️ AntiCorruptIA
+🛡️ AntiCorruptIA 
 
-**Plataforma de Análise de Integridade Pública com IA Local**
+Plataforma open-source de análise de integridade pública com IA local
 
-Open-source corruption and relationship analysis platform that runs 100% locally on Windows using Neo4j, Ollama, and React.
+O AntiCorruptIA é uma plataforma open-source para análise de integridade, detecção de riscos e investigação de relacionamentos entre entidades públicas e privadas utilizando banco de dados em grafo e inteligência artificial executada 100% localmente.
 
----
+Projetado para pesquisadores, jornalistas investigativos, auditores, órgãos públicos e desenvolvedores, o sistema permite identificar padrões suspeitos, conflitos de interesse e estruturas de influência com segurança e privacidade total dos dados.
 
-## ✨ Features
+🚀 Principais Recursos
 
-- 📊 **Graph Database** — Neo4j for storing entities and complex relationships
-- 🤖 **Local AI** — Ollama (LLaMA 3.1) for risk analysis, no external APIs
-- 🔗 **Interactive Graph** — Cytoscape.js visualization with zoom, pan, and selection
-- 📥 **Data Import** — JSON and CSV import with sample corruption dataset
-- 🔍 **Entity Search** — Search and manage entities and relationships
-- ⚠️ **Risk Detection** — AI-powered integrity risk scoring with red flags and recommendations
-- 🔒 **100% Local** — All data stays on your machine
+📊 Banco de dados em grafo (Neo4j)
+Modelagem avançada de relacionamentos complexos entre pessoas, empresas e órgãos públicos.
 
----
+🤖 Inteligência Artificial Local (Ollama + LLaMA 3.1)
+Análise de risco sem envio de dados para serviços externos.
 
-## 🏗️ Architecture
+🔗 Visualização interativa de rede
+Interface gráfica com exploração dinâmica de conexões usando Cytoscape.js.
 
-```
+📥 Importação de dados (JSON e CSV)
+Carregue datasets reais ou personalizados com facilidade.
+
+🔎 Busca e gerenciamento de entidades
+Crie, edite e explore entidades e seus relacionamentos.
+
+⚠️ Detecção automática de risco
+Sistema de pontuação com identificação de padrões suspeitos e recomendações.
+
+🔒 Execução 100% local
+Nenhum dado sai do seu computador.
+
+🧱 Arquitetura
 antiCorruptIA/
 ├── backend/          # Node.js + Express + TypeScript
-│   └── src/
-│       ├── index.ts           # Express server with all endpoints
-│       ├── neo4j.ts           # Neo4j driver connection
-│       ├── ollama.ts          # Ollama AI integration
-│       ├── graph.service.ts   # Entity & relationship CRUD
-│       └── import.service.ts  # JSON/CSV import + sample data
 ├── frontend/         # React + Vite + TailwindCSS
-│   └── src/
-│       ├── App.tsx                  # Main app shell
-│       ├── types/index.ts           # Shared TypeScript types
-│       ├── services/api.ts          # Axios API client
-│       └── components/
-│           ├── Sidebar.tsx          # Navigation + health indicators
-│           ├── Dashboard.tsx        # Stats overview
-│           ├── GraphView.tsx        # Cytoscape.js graph visualization
-│           ├── EntityPanel.tsx      # Search + create entities
-│           ├── ImportPanel.tsx      # JSON/CSV data import
-│           └── AnalysisPanel.tsx    # AI risk analysis display
-└── docker-compose.yml  # Neo4j + Ollama containers
-```
+└── docker-compose.yml # Infraestrutura Neo4j + Ollama
+Stack Tecnológica
 
----
+Backend
 
-## 📋 Prerequisites
+Node.js
 
-- **Node.js** 18+ — [https://nodejs.org](https://nodejs.org)
-- **Neo4j Community Edition** — via Docker or [https://neo4j.com/download](https://neo4j.com/download)
-- **Ollama** — [https://ollama.ai](https://ollama.ai)
-- **Docker** (optional) — for running Neo4j and Ollama via containers
+Express
 
----
+TypeScript
 
-## 🚀 Quick Start (Windows PowerShell)
+Neo4j Driver
 
-### 1. Start Neo4j & Ollama
+Ollama API
 
-**Option A — Docker (recommended):**
-```powershell
+Frontend
+
+React
+
+Vite
+
+TailwindCSS
+
+Cytoscape.js
+
+Axios
+
+Infraestrutura
+
+Neo4j (Banco de dados em grafo)
+
+Ollama (IA local)
+
+CLAUDE OPUS 4.6
+
+Docker (opcional)
+
+📊 Modelo de Dados
+Tipos de Entidade
+
+PESSOA
+
+EMPRESA
+
+ORGAO_PUBLICO
+
+CARGO
+
+Tipos de Relacionamento
+
+CHEFIA
+
+DIRIGE
+
+CONTRATOU
+
+SOCIO / SOCIA
+
+PARENTE
+
+DOACAO_CAMPANHA
+
+EX_FUNCIONARIO / EX_FUNCIONARIA
+
+SUBORDINADA_A
+
+🤖 Análise de Integridade com IA
+
+O sistema utiliza um modelo LLaMA 3.1 executado localmente para analisar relacionamentos e gerar:
+
+Pontuação de risco (0–100)
+
+Classificação de risco (BAIXO, MÉDIO, ALTO, CRÍTICO)
+
+Resumo da análise
+
+Identificação de sinais de alerta
+
+Recomendações investigativas
+
+Nenhuma informação é enviada para serviços externos.
+
+📋 Pré-requisitos
+
+Node.js 18 ou superior
+
+Neo4j Community Edition
+
+Ollama
+
+Docker (opcional, recomendado)
+
+⚡ Instalação Rápida
+1. Clonar o repositório
+git clone https://github.com/seu-usuario/antiCorruptIA.git
+cd antiCorruptIA
+2. Iniciar Neo4j e Ollama
+
+Usando Docker (recomendado)
+
 docker compose up -d
 docker exec anticorruptia-ollama ollama pull llama3.1
-```
 
-**Option B — Native install:**
-```powershell
-# Start Neo4j (if installed natively)
-# Start Ollama and pull model:
+Ou instalação nativa
+
 ollama pull llama3.1
-```
-
-### 2. Install & Run Backend
-
-```powershell
+3. Iniciar Backend
 cd backend
 npm install
 npm run dev
-```
 
-Backend runs on `http://localhost:3001`
+Backend disponível em:
 
-### 3. Install & Run Frontend
-
-```powershell
+http://localhost:3001
+4. Iniciar Frontend
 cd frontend
 npm install
 npm run dev
-```
 
-Frontend runs on `http://localhost:5173`
+Frontend disponível em:
 
-### 4. Open in Browser
+http://localhost:5173
+5. Acessar o sistema
 
-Navigate to [http://localhost:5173](http://localhost:5173)
+Abra no navegador:
 
----
+http://localhost:5173
+🔌 API
 
-## 🔌 API Endpoints
+Principais endpoints:
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/health` | Check Neo4j and Ollama status |
-| POST | `/entity` | Create a new entity |
-| POST | `/relationship` | Create a relationship |
-| POST | `/import/json` | Import entities and relationships from JSON |
-| POST | `/import/csv?type=entities` | Import entities from CSV |
-| POST | `/import/csv?type=relationships` | Import relationships from CSV |
-| POST | `/import/sample` | Load sample corruption dataset |
-| GET | `/graph` | Get full graph (nodes + edges) |
-| GET | `/search?q=query` | Search entities by name |
-| GET | `/stats` | Get entity/relationship counts |
-| POST | `/analyze` | AI analysis of entity relationships |
+Método	Endpoint	Função
+GET	/health	Status do sistema
+GET	/graph	Retorna o grafo completo
+GET	/search	Busca entidades
+GET	/stats	Estatísticas
+POST	/entity	Criar entidade
+POST	/relationship	Criar relacionamento
+POST	/import/json	Importar JSON
+POST	/import/csv	Importar CSV
+POST	/import/sample	Carregar dataset de exemplo
+POST	/analyze	Executar análise de risco
+🔒 Privacidade e Segurança
 
----
+O AntiCorruptIA foi projetado com foco em soberania de dados:
 
-## 📊 Neo4j Graph Model
+Execução totalmente local
 
-**Node Labels:** `Entity` (with `type` property: PESSOA, EMPRESA, ORGAO_PUBLICO, CARGO)
+Nenhuma dependência de APIs externas
 
-**Relationship Types:**
-- `CHEFIA` — heads an organization
-- `DIRIGE` — directs
-- `CONTRATOU` — contracted
-- `SOCIA/SOCIO` — partner/shareholder
-- `PARENTE` — family relation
-- `DOACAO_CAMPANHA` — campaign donation
-- `EX_FUNCIONARIA/EX_FUNCIONARIO` — former employee
-- `SUBORDINADA_A` — subordinate to
+Nenhum envio de dados sensíveis
 
----
+Controle total pelo usuário
 
-## 🤖 AI Analysis
+🎯 Casos de Uso
 
-The system sends entity relationships to Ollama (LLaMA 3.1) with a structured prompt asking for:
+Jornalismo investigativo
 
-- **Risk Score** (0-100)
-- **Risk Level** (BAIXO, MÉDIO, ALTO, CRÍTICO)
-- **Summary** of findings
-- **Red Flags** — suspicious patterns detected
-- **Recommendations** — suggested actions
+Auditoria pública
 
----
+Pesquisa acadêmica
 
-## ⚙️ Environment Variables
+Análise de integridade corporativa
 
-Copy `.env.example` to `backend/.env`:
+Due diligence
 
-```
-NEO4J_URI=bolt://localhost:7687
-NEO4J_USER=neo4j
-NEO4J_PASSWORD=anticorruptia123
-OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=llama3.1
-PORT=3001
-```
+Investigações administrativas
 
----
+🧪 Status do Projeto
 
-## 📄 License
-
-MIT — Open source, free to use and modify.
+Em desenvolvimento ativo.

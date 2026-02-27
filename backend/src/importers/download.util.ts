@@ -5,6 +5,7 @@
 
 import { existsSync } from "fs";
 import { writeFile } from "fs/promises";
+import { execSync } from "child_process";
 import { updateJob } from "../job.queue";
 
 /* ---------- Types ---------- */
@@ -150,32 +151,73 @@ export async function downloadWithProgress(options: DownloadOptions): Promise<Do
     // Step 3: Download the file
     const startTime = Date.now();
 
-    const res = await fetch(url, {
-        headers,
-        signal: AbortSignal.timeout(timeoutMs),
-    });
+    let res;
+    let fallbackUsed = false;
+    try {
+        res = await fetch(url, {
+            headers,
+            signal: AbortSignal.timeout(timeoutMs),
+        });
 
-    if (!res.ok) {
-        throw new Error(`Download falhou: ${url} → ${res.status}`);
-    }
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
+    } catch (err) {
+        // Fallback to CURL if Node's fetch is blocked (e.g. WAF, 403 Forbidden, SSL issues)
+        console.warn(`[${label}] Fetch HTTP failed (${(err as Error).message}), attempting curl fallback...`);
+        fallbackUsed = true;
 
-    // Get actual size from response if HEAD didn't work
-    if (fileSize === 0) {
-        const cl = res.headers.get("content-length");
-        if (cl) {
-            fileSize = parseInt(cl, 10);
-            sizeStr = formatBytes(fileSize);
+        try {
+            const curlHeaders = Object.entries(headers)
+                .map(([k, v]) => `-H "${k}: ${v}"`)
+                .join(" ");
+
+            // Execute curl synchronously
+            execSync(`curl --location --fail --silent --show-error ${curlHeaders} -o "${destPath}" "${url}"`, { stdio: "pipe" });
+
+            // Verify if curl actually downloaded something valid
+            const { statSync } = await import("fs");
+            const stat = statSync(destPath);
+            if (stat.size < 1000) {
+                // Too small, probably an HTML error page
+                const content = await import("fs/promises").then(fs => fs.readFile(destPath, "utf-8"));
+                if (content.toLowerCase().includes("<html")) {
+                    throw new Error("Curl fallback returned an HTML error page instead of ZIP");
+                }
+            }
+        } catch (curlErr) {
+            throw new Error(`Download falhou no fetch e no curl fallback: ${(curlErr as Error).message}`);
         }
     }
 
-    const buffer = Buffer.from(await res.arrayBuffer());
-    await writeFile(destPath, buffer);
+    // If fetch succeeded, save the buffer
+    let buffer: Buffer | null = null;
+    if (!fallbackUsed && res) {
+        // Get actual size from response if HEAD didn't work
+        if (fileSize === 0) {
+            const cl = res.headers.get("content-length");
+            if (cl) {
+                fileSize = parseInt(cl, 10);
+                sizeStr = formatBytes(fileSize);
+            }
+        }
+
+        buffer = Buffer.from(await res.arrayBuffer());
+        await writeFile(destPath, buffer);
+    }
 
     const durationMs = Date.now() - startTime;
     const durationStr = formatDuration(durationMs);
 
     // Calculate actual speed
-    const actualSize = buffer.length;
+    let actualSize = 0;
+    if (buffer) {
+        actualSize = buffer.length;
+    } else {
+        const { statSync } = await import("fs");
+        actualSize = statSync(destPath).size;
+    }
+
     if (actualSize > 0 && fileSize === 0) {
         fileSize = actualSize;
         sizeStr = formatBytes(actualSize);

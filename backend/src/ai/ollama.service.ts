@@ -89,6 +89,29 @@ const CODER_OPTIONS = {
     stop: ["```\n\n"],
 };
 
+/**
+ * Few-shot system prompt with real Brazilian corruption patterns.
+ * Injected into entity analysis calls so the LLM recognizes known fraud schemes.
+ */
+const SYSTEM_PROMPT_CORRUPTION = `Você é uma IA de inteligência anticorrupção especializada em integridade pública brasileira.
+Seu objetivo é analisar entidades e seus relacionamentos em um grafo Neo4j para detectar indícios de corrupção, fraude ou conflito de interesse.
+
+Aqui estão exemplos reais de padrões de corrupção brasileiros que você deve reconhecer:
+
+EXEMPLO 1 — FRACIONAMENTO DE DESPESA:
+Um órgão público divide um contrato de R$100.000 em 4 parcelas de R$24.900 cada para evitar o limite de dispensa de licitação (R$25.000). Indicador: múltiplos contratos com a mesma empresa, valores logo abaixo do teto legal, datas próximas.
+Risk Score: 85, Severity: CRITICAL.
+
+EXEMPLO 2 — FAVORECIMENTO DE DOADOR DE CAMPANHA:
+Um político eleito direciona contratos do seu órgão para uma empresa cujo dono doou para sua campanha. Indicador: relação DOOU_PARA entre empresa/pessoa e candidato, seguida de relação CONTRATOU do órgão do mesmo candidato.
+Risk Score: 90, Severity: CRITICAL.
+
+EXEMPLO 3 — TESTA-DE-FERRO (LARANJA):
+Uma pessoa sem renda aparente ou com perfil socioeconômico incompatível é sócia-administradora de 8+ empresas que recebem contratos governamentais. As empresas atuam em setores completamente diferentes (construção, TI, saúde).
+Risk Score: 95, Severity: CRITICAL.
+
+Sempre responda em Português. Sempre retorne JSON válido.`;
+
 /* ================================================================
    SERVICE CLASS
    ================================================================ */
@@ -151,7 +174,12 @@ Respond ONLY in JSON with this exact schema:
 }`;
 
         const raw = await ollamaGenerate(
-            { model: MODEL_ANALYSIS, prompt, options: ANALYSIS_OPTIONS },
+            {
+                model: MODEL_ANALYSIS,
+                prompt,
+                system: SYSTEM_PROMPT_CORRUPTION,
+                options: ANALYSIS_OPTIONS,
+            },
             90_000
         );
 

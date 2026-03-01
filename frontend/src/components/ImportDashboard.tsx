@@ -8,6 +8,8 @@ import {
     importLicitacoes,
     importEmendas,
     importSancoes,
+    importBeneficios,
+    importPortalTransparencia,
     fetchLocalDatasets,
     removeLocalDataset,
 } from '../services/api';
@@ -24,6 +26,7 @@ const DATA_SOURCES = [
         name: 'IBGE',
         description: 'Estados e municípios brasileiros',
         detail: '27 estados + 5.570 cidades',
+        hasAutoDownload: true,
     },
     {
         id: 'cnpj',
@@ -31,6 +34,7 @@ const DATA_SOURCES = [
         name: 'CNPJ (Receita Federal)',
         description: 'Empresas, estabelecimentos e sócios',
         detail: 'dados.receita.fazenda.gov.br',
+        hasAutoDownload: true,
     },
     {
         id: 'transparencia',
@@ -38,6 +42,7 @@ const DATA_SOURCES = [
         name: 'Portal da Transparência',
         description: 'Servidores públicos e remunerações',
         detail: 'portaldatransparencia.gov.br',
+        hasAutoDownload: true,
     },
     {
         id: 'tse',
@@ -45,6 +50,7 @@ const DATA_SOURCES = [
         name: 'TSE (Tribunal Superior Eleitoral)',
         description: 'Candidatos, partidos e bens',
         detail: 'dadosabertos.tse.jus.br',
+        hasAutoDownload: true,
     },
     {
         id: 'licitacao',
@@ -67,6 +73,13 @@ const DATA_SOURCES = [
         description: 'Empresas inidôneas e punidas',
         detail: 'portaldatransparencia.gov.br (Manual Upload)',
     },
+    {
+        id: 'beneficios',
+        icon: '🎁',
+        name: 'Benefícios ao Cidadão',
+        description: 'Bolsa Família, Auxílio Brasil, BPC',
+        detail: 'portaldatransparencia.gov.br (Manual Upload)',
+    },
 ];
 
 const ImportDashboard: React.FC<ImportDashboardProps> = ({ onDataChanged }) => {
@@ -75,6 +88,7 @@ const ImportDashboard: React.FC<ImportDashboardProps> = ({ onDataChanged }) => {
     const [loading, setLoading] = useState<Record<string, boolean>>({});
     const [deleting, setDeleting] = useState<Record<string, boolean>>({});
     const [message, setMessage] = useState<string | null>(null);
+    const [expandedErrors, setExpandedErrors] = useState<Record<string, boolean>>({});
 
     const refreshJobsAndDatasets = useCallback(async () => {
         try {
@@ -108,9 +122,17 @@ const ImportDashboard: React.FC<ImportDashboardProps> = ({ onDataChanged }) => {
         setMessage(null);
         try {
             let result;
-            if (uploadSource === 'licitacao') result = await importLicitacoes(file);
-            else if (uploadSource === 'emendas') result = await importEmendas(file);
-            else if (uploadSource === 'sancoes') result = await importSancoes(file);
+            switch (uploadSource) {
+                case 'licitacao': result = await importLicitacoes(file); break;
+                case 'emendas': result = await importEmendas(file); break;
+                case 'sancoes': result = await importSancoes(file); break;
+                case 'beneficios': result = await importBeneficios(file); break;
+                case 'cnpj': result = await importCnpj(undefined, file); break;
+                case 'transparencia': result = await importTransparencia(file); break;
+                case 'tse': result = await importTse(file); break;
+                case 'ibge': result = await importIbge(); break; // IBGE doesn't need file
+                case 'portal-transparencia': result = await importPortalTransparencia(file); break;
+            }
 
             setMessage(`✅ Upload ${uploadSource.toUpperCase()} iniciado (Job: ${result?.jobId})`);
             onDataChanged();
@@ -123,13 +145,12 @@ const ImportDashboard: React.FC<ImportDashboardProps> = ({ onDataChanged }) => {
         }
     };
 
-    const handleImport = async (sourceId: string) => {
-        if (['licitacao', 'emendas', 'sancoes'].includes(sourceId)) {
-            setUploadSource(sourceId);
-            fileInputRef.current?.click();
-            return;
-        }
+    const handleUpload = (sourceId: string) => {
+        setUploadSource(sourceId);
+        fileInputRef.current?.click();
+    };
 
+    const handleImport = async (sourceId: string) => {
         setLoading((prev) => ({ ...prev, [sourceId]: true }));
         setMessage(null);
         try {
@@ -230,16 +251,30 @@ const ImportDashboard: React.FC<ImportDashboardProps> = ({ onDataChanged }) => {
                             <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
                                 <button
                                     className="btn btn-primary btn-sm"
-                                    onClick={() => handleImport(source.id)}
+                                    onClick={() => handleUpload(source.id)}
                                     disabled={loading[source.id]}
                                     style={{ flex: 1 }}
                                 >
-                                    {loading[source.id] || uploadSource === source.id ? (
+                                    {uploadSource === source.id ? (
                                         <><span className="spinner" /> Processando...</>
                                     ) : (
-                                        ['licitacao', 'emendas', 'sancoes'].includes(source.id) ? `📂 Selecionar Arquivo` : `📥 Importar`
+                                        '📂 Upload Arquivo'
                                     )}
                                 </button>
+                                {(source as any).hasAutoDownload && (
+                                    <button
+                                        className="btn btn-secondary btn-sm"
+                                        onClick={() => handleImport(source.id)}
+                                        disabled={loading[source.id]}
+                                        style={{ flex: 1 }}
+                                    >
+                                        {loading[source.id] && uploadSource !== source.id ? (
+                                            <><span className="spinner" /> Baixando...</>
+                                        ) : (
+                                            '📥 Importar Online'
+                                        )}
+                                    </button>
+                                )}
                             </div>
                         </div>
                     ))}
@@ -346,9 +381,44 @@ const ImportDashboard: React.FC<ImportDashboardProps> = ({ onDataChanged }) => {
                                     <span>🔹 {job.entitiesCreated.toLocaleString()} entidades</span>
                                     <span>🔗 {job.relationshipsCreated.toLocaleString()} relações</span>
                                     {job.errors.length > 0 && (
-                                        <span style={{ color: 'var(--danger)' }}>⚠️ {job.errors.length} erros</span>
+                                        <span
+                                            style={{ color: 'var(--danger)', cursor: 'pointer', textDecoration: 'underline' }}
+                                            onClick={() => setExpandedErrors(prev => ({ ...prev, [job.id]: !prev[job.id] }))}
+                                            title="Clique para ver/ocultar erros"
+                                        >
+                                            ⚠️ {job.errors.length} erros {expandedErrors[job.id] ? '▲' : '▼'}
+                                        </span>
                                     )}
                                 </div>
+
+                                {/* Expandable Error List */}
+                                {expandedErrors[job.id] && job.errors.length > 0 && (
+                                    <div style={{
+                                        marginTop: 8,
+                                        padding: 10,
+                                        background: 'var(--bg-secondary, rgba(255,0,0,0.05))',
+                                        border: '1px solid var(--danger-border, #ff4444)',
+                                        borderRadius: 8,
+                                        maxHeight: 200,
+                                        overflowY: 'auto',
+                                        fontSize: 11,
+                                        fontFamily: 'monospace',
+                                    }}>
+                                        <div style={{ fontWeight: 700, color: 'var(--danger)', marginBottom: 6 }}>
+                                            Erros ({job.errors.length}):
+                                        </div>
+                                        {job.errors.slice(0, 50).map((err, i) => (
+                                            <div key={i} style={{ color: 'var(--text-secondary)', padding: '2px 0', borderBottom: '1px solid var(--border-color)' }}>
+                                                {i + 1}. {err}
+                                            </div>
+                                        ))}
+                                        {job.errors.length > 50 && (
+                                            <div style={{ color: 'var(--text-muted)', fontStyle: 'italic', marginTop: 6 }}>
+                                                ... e mais {job.errors.length - 50} erros
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
 
                                 <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 6 }}>
                                     Início: {new Date(job.startedAt).toLocaleString('pt-BR')}

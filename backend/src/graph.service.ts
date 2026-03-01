@@ -454,6 +454,98 @@ export async function searchEntities(filters: SearchFilters): Promise<{
     }
 }
 
+/* ---------- Fuzzy Name Matching ---------- */
+
+export interface SimilarEntity {
+    name: string;
+    type: string;
+    similarity: number;
+}
+
+/**
+ * Find entities with names similar to the given name.
+ * Strategy:
+ *   1. Try APOC Levenshtein similarity (fast, precise)
+ *   2. Fallback: token-based Jaccard similarity using word overlap
+ *
+ * @param name - The name to search for
+ * @param threshold - Minimum similarity (0.0 - 1.0), default 0.7
+ * @param limit - Max results, default 10
+ */
+export async function findSimilarEntities(
+    name: string,
+    threshold: number = 0.7,
+    limit: number = 10
+): Promise<SimilarEntity[]> {
+    const session = getSession();
+    try {
+        // Try APOC first (Levenshtein)
+        try {
+            const result = await session.run(
+                `MATCH (e:Entity)
+                 WHERE e.name <> $name
+                 WITH e, apoc.text.levenshteinSimilarity(toLower(e.name), toLower($name)) AS sim
+                 WHERE sim >= $threshold
+                 RETURN e.name AS name, e.type AS type, sim AS similarity
+                 ORDER BY sim DESC
+                 LIMIT toInteger($limit)`,
+                { name, threshold, limit }
+            );
+            return result.records.map((r) => ({
+                name: r.get("name") as string,
+                type: r.get("type") as string,
+                similarity: r.get("similarity") as number,
+            }));
+        } catch {
+            // APOC not available — use token Jaccard fallback
+        }
+
+        // Fallback: fetch candidate names and compute Jaccard in JS
+        const nameTokens = new Set(name.toLowerCase().split(/\s+/).filter((t) => t.length > 2));
+        if (nameTokens.size === 0) return [];
+
+        const result = await session.run(
+            `MATCH (e:Entity)
+             WHERE toLower(e.name) CONTAINS $firstToken
+                OR toLower(e.name) CONTAINS $lastToken
+             RETURN e.name AS name, e.type AS type
+             LIMIT 200`,
+            {
+                firstToken: [...nameTokens][0],
+                lastToken: [...nameTokens][nameTokens.size - 1],
+            }
+        );
+
+        const candidates: SimilarEntity[] = [];
+        for (const r of result.records) {
+            const candidateName = r.get("name") as string;
+            if (candidateName === name) continue;
+            const candidateTokens = new Set(candidateName.toLowerCase().split(/\s+/).filter((t) => t.length > 2));
+            let intersection = 0;
+            for (const t of nameTokens) {
+                if (candidateTokens.has(t)) intersection++;
+            }
+            const union = new Set([...nameTokens, ...candidateTokens]).size;
+            const sim = union > 0 ? intersection / union : 0;
+            if (sim >= threshold) {
+                candidates.push({
+                    name: candidateName,
+                    type: r.get("type") as string,
+                    similarity: Math.round(sim * 100) / 100,
+                });
+            }
+        }
+
+        return candidates
+            .sort((a, b) => b.similarity - a.similarity)
+            .slice(0, limit);
+    } finally {
+        await session.close();
+    }
+}
+
+/* ---------- Stats ---------- */
+
 export async function getStats() {
     const session = getSession();
     try {

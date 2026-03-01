@@ -89,7 +89,15 @@ export async function importIbge(): Promise<{ jobId: string; job: JobProgress }>
 export async function importCnpj(options?: {
     maxFiles?: number;
     skipDownload?: boolean;
-}): Promise<{ jobId: string; job: JobProgress }> {
+}, file?: File): Promise<{ jobId: string; job: JobProgress }> {
+    if (file) {
+        const formData = new FormData();
+        formData.append('file', file);
+        const { data } = await api.post('/import/cnpj', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+        });
+        return data;
+    }
     const { data } = await api.post('/import/cnpj', options || {});
     return data;
 }
@@ -99,19 +107,35 @@ export async function importCnpjLocal(): Promise<{ jobId: string; job: JobProgre
     return data;
 }
 
-export async function importTransparencia(options?: {
+export async function importTransparencia(file?: File, options?: {
     year?: number;
     month?: number;
     skipDownload?: boolean;
 }): Promise<{ jobId: string; job: JobProgress }> {
+    if (file) {
+        const formData = new FormData();
+        formData.append('file', file);
+        const { data } = await api.post('/import/transparencia', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+        });
+        return data;
+    }
     const { data } = await api.post('/import/transparencia', options || {});
     return data;
 }
 
-export async function importTse(options?: {
+export async function importTse(file?: File, options?: {
     year?: number;
     skipDownload?: boolean;
 }): Promise<{ jobId: string; job: JobProgress }> {
+    if (file) {
+        const formData = new FormData();
+        formData.append('file', file);
+        const { data } = await api.post('/import/tse', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+        });
+        return data;
+    }
     const { data } = await api.post('/import/tse', options || {});
     return data;
 }
@@ -155,6 +179,32 @@ export async function importSancoes(file?: File): Promise<{ jobId: string; job: 
     return data;
 }
 
+export async function importBeneficios(file?: File): Promise<{ jobId: string; job: JobProgress }> {
+    if (file) {
+        const formData = new FormData();
+        formData.append('file', file);
+        const { data } = await api.post('/import/beneficios', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+        });
+        return data;
+    }
+    const { data } = await api.post('/import/beneficios');
+    return data;
+}
+
+export async function importPortalTransparencia(file?: File): Promise<{ jobId: string; job: JobProgress }> {
+    if (file) {
+        const formData = new FormData();
+        formData.append('file', file);
+        const { data } = await api.post('/import/portal-transparencia', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+        });
+        return data;
+    }
+    const { data } = await api.post('/import/portal-transparencia');
+    return data;
+}
+
 /* ---------- Job Status ---------- */
 export async function getImportStatus(): Promise<{ jobs: JobProgress[] }> {
     const { data } = await api.get<{ jobs: JobProgress[] }>('/import/status');
@@ -169,6 +219,16 @@ export async function getJobStatus(id: string): Promise<JobProgress> {
 /* ---------- Investigation Map ---------- */
 export async function fetchMapEntities(): Promise<any[]> {
     const { data } = await api.get<any[]>('/map/entities');
+    return data;
+}
+
+/* ---------- City Beneficiaries ---------- */
+export async function fetchCityBeneficiaries(city: string, limit = 200): Promise<{
+    nodes: any[];
+    edges: any[];
+    summary: { city: string; totalBeneficiaries: number; totalValue: number };
+}> {
+    const { data } = await api.get('/search/city-beneficiaries', { params: { city, limit } });
     return data;
 }
 

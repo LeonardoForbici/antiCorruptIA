@@ -14,6 +14,7 @@ import {
     searchEntities,
     ensureFulltextIndex,
     getStats,
+    findSimilarEntities,
 } from "./graph.service";
 import { importJson, importCsv, importSampleData } from "./import.service";
 import { ensureIndexes } from "./graph.builder";
@@ -26,6 +27,8 @@ import { importTse } from "./importers/tse.importer";
 import { importLicitacoes } from "./importers/licitacao.importer";
 import { importEmendas } from "./importers/emendas.importer";
 import { importSancoes } from "./importers/sancoes.importer";
+import { importPortalTransparencia } from "./importers/portalTransparencia.importer";
+import { importBeneficios } from "./importers/beneficios.importer";
 
 // Job queue
 import { getAllJobs, getJob } from "./job.queue";
@@ -47,7 +50,7 @@ import { analyzeEntityRisk, getEntityDetail } from "./analysis/risk.engine";
 import { startRiskWorker, stopRiskWorker, getWorkerStatus } from "./workers/risk.worker";
 
 // Investigation services
-import { expandNode, getEntityTimeline, getMapEntities, advancedSearch } from "./investigation.service";
+import { expandNode, getEntityTimeline, getMapEntities, advancedSearch, getCityBeneficiaries } from "./investigation.service";
 
 // AI service layer
 import { aiService, ollamaHealthCheck, listModels } from "./ai";
@@ -251,6 +254,41 @@ app.post("/import/sancoes", diskUpload.single("file"), (req, res) => {
     try {
         const job = importSancoes();
         res.json({ jobId: job.id, message: "Sanções import started", job });
+    } catch (err) { res.status(500).json({ error: (err as Error).message }); }
+});
+
+app.post("/import/portal-transparencia", diskUpload.single("file"), (req, res) => {
+    try {
+        const job = importPortalTransparencia();
+        res.json({ jobId: job.id, message: "Portal da Transparência import started", job });
+    } catch (err) { res.status(500).json({ error: (err as Error).message }); }
+});
+
+app.post("/import/beneficios", diskUpload.single("file"), (req, res) => {
+    try {
+        const job = importBeneficios();
+        res.json({ jobId: job.id, message: "Benefícios ao Cidadão import started", job });
+    } catch (err) { res.status(500).json({ error: (err as Error).message }); }
+});
+
+app.get("/search/similar", async (req, res) => {
+    try {
+        const name = req.query.name as string;
+        if (!name) return res.status(400).json({ error: "Query param 'name' is required" });
+        const threshold = parseFloat(req.query.threshold as string) || 0.7;
+        const limit = parseInt(req.query.limit as string) || 10;
+        const results = await findSimilarEntities(name, threshold, limit);
+        res.json(results);
+    } catch (err) { res.status(500).json({ error: (err as Error).message }); }
+});
+
+app.get("/search/city-beneficiaries", async (req, res) => {
+    try {
+        const city = req.query.city as string;
+        if (!city) return res.status(400).json({ error: "Query param 'city' is required" });
+        const limit = parseInt(req.query.limit as string) || 200;
+        const result = await getCityBeneficiaries(city, limit);
+        res.json(result);
     } catch (err) { res.status(500).json({ error: (err as Error).message }); }
 });
 

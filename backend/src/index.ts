@@ -23,6 +23,9 @@ import { importIbge } from "./importers/ibge.importer";
 import { importCnpj, importCnpjLocal } from "./importers/cnpj.importer";
 import { importTransparencia } from "./importers/transparencia.importer";
 import { importTse } from "./importers/tse.importer";
+import { importLicitacoes } from "./importers/licitacao.importer";
+import { importEmendas } from "./importers/emendas.importer";
+import { importSancoes } from "./importers/sancoes.importer";
 
 // Job queue
 import { getAllJobs, getJob } from "./job.queue";
@@ -53,6 +56,25 @@ dotenv.config();
 
 const app = express();
 const PORT = parseInt(process.env.PORT || "3001", 10);
+
+// Set up disk storage for manual CSV/ZIP uploads
+const diskStorage = multer.diskStorage({
+    destination: (req, file, cb) => {
+        let folder = "data/temp";
+        if (req.path.includes("licitacao")) folder = "data/licitacao";
+        if (req.path.includes("emendas")) folder = "data/emendas";
+        if (req.path.includes("sancoes")) folder = "data/sancoes";
+
+        import("fs").then(fs => {
+            fs.mkdirSync(folder, { recursive: true });
+            cb(null, folder);
+        });
+    },
+    filename: (req, file, cb) => {
+        cb(null, file.originalname);
+    }
+});
+const diskUpload = multer({ storage: diskStorage });
 const upload = multer({ storage: multer.memoryStorage() });
 
 app.use(cors());
@@ -209,6 +231,27 @@ app.post("/import/tse", async (req, res) => {
     } catch (err) {
         res.status(500).json({ error: (err as Error).message });
     }
+});
+
+app.post("/import/licitacao", diskUpload.single("file"), (req, res) => {
+    try {
+        const job = importLicitacoes();
+        res.json({ jobId: job.id, message: "Licitações import started", job });
+    } catch (err) { res.status(500).json({ error: (err as Error).message }); }
+});
+
+app.post("/import/emendas", diskUpload.single("file"), (req, res) => {
+    try {
+        const job = importEmendas();
+        res.json({ jobId: job.id, message: "Emendas import started", job });
+    } catch (err) { res.status(500).json({ error: (err as Error).message }); }
+});
+
+app.post("/import/sancoes", diskUpload.single("file"), (req, res) => {
+    try {
+        const job = importSancoes();
+        res.json({ jobId: job.id, message: "Sanções import started", job });
+    } catch (err) { res.status(500).json({ error: (err as Error).message }); }
 });
 
 /* ================================================================

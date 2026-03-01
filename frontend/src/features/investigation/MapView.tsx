@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { MapContainer, TileLayer, Popup, CircleMarker } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
+import { fetchMapEntities } from '../../services/api';
 
 // Fix Leaflet default marker icon issue with bundlers
 // @ts-ignore
@@ -39,21 +40,18 @@ const MapView: React.FC<MapViewProps> = ({ onSelectEntity }) => {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        const fetchEntities = async () => {
+        const loadEntities = async () => {
             setLoading(true);
             try {
-                const res = await fetch('/api/map/entities');
-                if (res.ok) {
-                    const data = await res.json();
-                    setEntities(data);
-                }
+                const data = await fetchMapEntities();
+                setEntities(data);
             } catch {
                 // silent
             } finally {
                 setLoading(false);
             }
         };
-        fetchEntities();
+        loadEntities();
     }, []);
 
     const getRiskRadius = (score: number | null): number => {

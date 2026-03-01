@@ -116,6 +116,45 @@ export async function importTse(options?: {
     return data;
 }
 
+export async function importLicitacoes(file?: File): Promise<{ jobId: string; job: JobProgress }> {
+    if (file) {
+        const formData = new FormData();
+        formData.append('file', file);
+        const { data } = await api.post('/import/licitacao', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+        });
+        return data;
+    }
+    const { data } = await api.post('/import/licitacao');
+    return data;
+}
+
+export async function importEmendas(file?: File): Promise<{ jobId: string; job: JobProgress }> {
+    if (file) {
+        const formData = new FormData();
+        formData.append('file', file);
+        const { data } = await api.post('/import/emendas', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+        });
+        return data;
+    }
+    const { data } = await api.post('/import/emendas');
+    return data;
+}
+
+export async function importSancoes(file?: File): Promise<{ jobId: string; job: JobProgress }> {
+    if (file) {
+        const formData = new FormData();
+        formData.append('file', file);
+        const { data } = await api.post('/import/sancoes', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+        });
+        return data;
+    }
+    const { data } = await api.post('/import/sancoes');
+    return data;
+}
+
 /* ---------- Job Status ---------- */
 export async function getImportStatus(): Promise<{ jobs: JobProgress[] }> {
     const { data } = await api.get<{ jobs: JobProgress[] }>('/import/status');
@@ -124,6 +163,12 @@ export async function getImportStatus(): Promise<{ jobs: JobProgress[] }> {
 
 export async function getJobStatus(id: string): Promise<JobProgress> {
     const { data } = await api.get<JobProgress>(`/import/status/${id}`);
+    return data;
+}
+
+/* ---------- Investigation Map ---------- */
+export async function fetchMapEntities(): Promise<any[]> {
+    const { data } = await api.get<any[]>('/map/entities');
     return data;
 }
 

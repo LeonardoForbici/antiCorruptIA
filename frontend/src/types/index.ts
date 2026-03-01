@@ -67,9 +67,9 @@ export interface RelationshipInput {
     properties?: Record<string, unknown>;
 }
 
-export type EntityType = 'PESSOA' | 'EMPRESA' | 'ORGAO_PUBLICO' | 'CARGO' | 'CANDIDATO';
+export type EntityType = 'PESSOA' | 'EMPRESA' | 'ORGAO_PUBLICO' | 'CARGO' | 'CANDIDATO' | 'LICITACAO' | 'CONTRATO' | 'EMENDA' | 'SANCAO';
 
-export const ENTITY_TYPES: EntityType[] = ['PESSOA', 'EMPRESA', 'ORGAO_PUBLICO', 'CARGO', 'CANDIDATO'];
+export const ENTITY_TYPES: EntityType[] = ['PESSOA', 'EMPRESA', 'ORGAO_PUBLICO', 'CARGO', 'CANDIDATO', 'LICITACAO', 'CONTRATO', 'EMENDA', 'SANCAO'];
 
 export const RELATIONSHIP_TYPES = [
     'CHEFIA',
@@ -92,6 +92,11 @@ export const RELATIONSHIP_TYPES = [
     'IN_STATE',
     'MEMBER_OF',
     'PAYS',
+    'VENCEU',
+    'REALIZOU',
+    'ENVIOU',
+    'DESTINADA_A',
+    'SOFREU',
 ];
 
 export const ENTITY_TYPE_LABELS: Record<string, string> = {
@@ -100,6 +105,10 @@ export const ENTITY_TYPE_LABELS: Record<string, string> = {
     ORGAO_PUBLICO: 'Órgão Público',
     CARGO: 'Cargo',
     CANDIDATO: 'Candidato',
+    LICITACAO: 'Licitação',
+    CONTRATO: 'Contrato',
+    EMENDA: 'Emenda Parlamentar',
+    SANCAO: 'Sanção',
     ESTADO: 'Estado',
     CIDADE: 'Cidade',
     PARTIDO: 'Partido',
@@ -111,6 +120,11 @@ export function getEntityColor(type: string): string {
         case 'EMPRESA': return '#10b981';
         case 'ORGAO_PUBLICO': return '#f59e0b';
         case 'CARGO': return '#8b5cf6';
+        case 'CANDIDATO': return '#d946ef';
+        case 'LICITACAO': return '#6366f1';
+        case 'CONTRATO': return '#3f3f46';
+        case 'EMENDA': return '#ec4899';
+        case 'SANCAO': return '#dc2626';
         case 'ESTADO': return '#ef4444';
         case 'CIDADE': return '#14b8a6';
         case 'PARTIDO': return '#f97316';

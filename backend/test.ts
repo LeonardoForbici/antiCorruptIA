@@ -1,0 +1,1 @@
+import { getFilteredGraph } from './src/graph.service'; getFilteredGraph({ type: 'CIDADE', state: 'SC', limit: 27 }).then(res => console.log('OK', res.nodes.length)).catch(err => console.error('ERR', err));

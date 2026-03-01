@@ -10,6 +10,7 @@ import { batchCreateEntities, batchCreateRelationships, type BatchEntity, ensure
 
 const IBGE_STATES_URL = "https://servicodados.ibge.gov.br/api/v1/localidades/estados?orderBy=nome";
 const IBGE_CITIES_URL = "https://servicodados.ibge.gov.br/api/v1/localidades/municipios?orderBy=nome";
+const IBGE_COORDS_CSV_URL = "https://raw.githubusercontent.com/kelvins/Municipios-Brasileiros/main/csv/municipios.csv";
 
 interface IbgeState {
     id: number;
@@ -77,6 +78,29 @@ export async function importIbge(): Promise<JobProgress> {
             addJobError(job.id, `Skipped ${skipped} cities with missing UF data`);
         }
 
+        // --- Download Coordinates CSV ---
+        console.log("[IBGE] Downloading geographic coordinates...");
+        updateJob(job.id, { status: "downloading", message: "Downloading geographic coordinates..." });
+
+        const coordsRes = await fetch(IBGE_COORDS_CSV_URL);
+        const coordsText = coordsRes.ok ? await coordsRes.text() : "";
+        const cityCoords = new Map<string, { lat: number, lng: number }>();
+
+        if (coordsText) {
+            const lines = coordsText.split("\n").slice(1);
+            for (const line of lines) {
+                const parts = line.split(",");
+                if (parts.length >= 4) {
+                    const id = parts[0].trim();
+                    const lat = parseFloat(parts[2].trim());
+                    const lng = parseFloat(parts[3].trim());
+                    if (!isNaN(lat) && !isNaN(lng)) {
+                        cityCoords.set(id, { lat, lng });
+                    }
+                }
+            }
+        }
+
         const total = states.length + cities.length;
         updateJob(job.id, {
             status: "processing",
@@ -104,13 +128,23 @@ export async function importIbge(): Promise<JobProgress> {
         // --- Create city entities ---
         const cityEntities: BatchEntity[] = cities.map((c) => {
             const uf = extractUF(c)!;
+            const ibgeStr = c.id.toString();
+            // Try 7-digit lookup
+            let coords = cityCoords.get(ibgeStr);
+            // Fallback to 6-digit prefix lookup if not found (kelvins CSV sometimes uses 6-digits)
+            if (!coords && ibgeStr.length === 7) {
+                coords = cityCoords.get(ibgeStr.substring(0, 6));
+            }
+
             return {
                 name: `${c.nome} - ${uf.sigla}`,
                 type: "CIDADE",
                 properties: {
-                    ibge_id: c.id.toString(),
+                    ibge_id: ibgeStr,
                     uf: uf.sigla,
                     estado: uf.nome,
+                    lat: coords ? coords.lat : null,
+                    lng: coords ? coords.lng : null,
                 },
             };
         });

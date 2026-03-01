@@ -37,12 +37,14 @@ export async function detectAllSuspiciousPatterns(): Promise<SuspiciousReport> {
 
     console.log("[Suspicious] Running detection engine...");
 
-    const [govMoney, circular, sharedAddr, family, conflict] = await Promise.allSettled([
+    const [govMoney, circular, sharedAddr, family, conflict, sanctioned, favoritism] = await Promise.allSettled([
         detectGovMoneyToOwner(),
         detectCircularOwnership(),
         detectSharedAddresses(),
         detectFamilyRelationships(),
         detectConflictOfInterest(),
+        detectSanctionedContractor(),
+        detectAmendmentFavoritism(),
     ]);
 
     if (govMoney.status === "fulfilled") patterns.push(...govMoney.value);
@@ -50,6 +52,8 @@ export async function detectAllSuspiciousPatterns(): Promise<SuspiciousReport> {
     if (sharedAddr.status === "fulfilled") patterns.push(...sharedAddr.value);
     if (family.status === "fulfilled") patterns.push(...family.value);
     if (conflict.status === "fulfilled") patterns.push(...conflict.value);
+    if (sanctioned.status === "fulfilled") patterns.push(...sanctioned.value);
+    if (favoritism.status === "fulfilled") patterns.push(...favoritism.value);
 
     console.log(`[Suspicious] Found ${patterns.length} suspicious patterns`);
 
@@ -253,6 +257,78 @@ async function detectConflictOfInterest(): Promise<SuspiciousPattern[]> {
     }
 }
 
+/* ---------- 6. Sanctioned Contractor ---------- */
+
+/**
+ * Detects: Contract awarded to a sanctioned company (CEIS/CNEP).
+ * Pattern: (:OrgaoPublico|:Cidade)-[:CONTRATOU]->(:Empresa)-[:SOFREU]->(:Sancao)
+ */
+async function detectSanctionedContractor(): Promise<SuspiciousPattern[]> {
+    const session = getSession();
+    try {
+        const result = await session.run(`
+            MATCH (gov:Entity)-[rc:CONTRATOU]->(company:Entity {type: "EMPRESA"})-[:SOFREU]->(sancao:Entity {type: "SANCAO"})
+            WHERE gov.type IN ["ORGAO_PUBLICO", "GovernmentEntity", "CIDADE", "ESTADO"]
+            RETURN gov.name AS govName, company.name AS companyName, sancao.name AS sancaoName,
+                   rc.valor AS valor, sancao.tipo AS tipoSancao, properties(sancao) AS sancaoProps
+            LIMIT 30
+        `);
+
+        return result.records.map((r) => ({
+            type: "SANCTIONED_CONTRACTOR",
+            severity: "CRITICAL" as const,
+            description: `${r.get("govName")} contracted ${r.get("companyName")} which has an active/past sanction: ${r.get("tipoSancao")}`,
+            entities: [r.get("govName"), r.get("companyName"), r.get("sancaoName")],
+            details: {
+                government: r.get("govName"),
+                company: r.get("companyName"),
+                sanction: r.get("sancaoName"),
+                contract_value: r.get("valor"),
+                sanction_details: r.get("sancaoProps"),
+            },
+        }));
+    } finally {
+        await session.close();
+    }
+}
+
+/* ---------- 7. Amendment Favoritism ---------- */
+
+/**
+ * Detects: Politician sends amendment to city, city contracts company, company donated to politician.
+ */
+async function detectAmendmentFavoritism(): Promise<SuspiciousPattern[]> {
+    const session = getSession();
+    try {
+        const result = await session.run(`
+            MATCH (politician:Entity)-[:ENVIOU]->(emenda:Entity {type: "EMENDA"})-[:DESTINADA_A]->(city:Entity {type: "CIDADE"})
+            MATCH (city)-[rc:CONTRATOU]->(company:Entity {type: "EMPRESA"})
+            MATCH (company)-[:DOOU_PARA|FINANCIOU|DOACAO]->(recebedor:Entity)
+            WHERE recebedor.name = politician.name 
+               OR (recebedor)-[:MEMBER_OF|IS_PERSON]->(politician)
+            RETURN politician.name AS polName, city.name AS cityName, company.name AS companyName,
+                   emenda.name AS emendaName, rc.valor AS contractValue
+            LIMIT 20
+        `);
+
+        return result.records.map((r) => ({
+            type: "AMENDMENT_FAVORITISM",
+            severity: "CRITICAL" as const,
+            description: `${r.get("polName")} sent ${r.get("emendaName")} to ${r.get("cityName")}, which contracted ${r.get("companyName")} (a campaign donor to the politician)`,
+            entities: [r.get("polName"), r.get("cityName"), r.get("companyName"), r.get("emendaName")],
+            details: {
+                politician: r.get("polName"),
+                city: r.get("cityName"),
+                company: r.get("companyName"),
+                amendment: r.get("emendaName"),
+                contract_value: r.get("contractValue"),
+            },
+        }));
+    } finally {
+        await session.close();
+    }
+}
+
 /* ---------- AI-Enhanced Analysis ---------- */
 
 /**
@@ -262,21 +338,21 @@ export async function analyzePatternWithAI(pattern: SuspiciousPattern): Promise<
     risk_score: number;
     explanation: string;
 }> {
-    const prompt = `You are an anti-corruption AI specialized in Brazilian public integrity.
+    const prompt = `You are an anti - corruption AI specialized in Brazilian public integrity.
 
 Analyze this suspicious pattern and detect potential corruption or conflict of interest:
 
 Pattern Type: ${pattern.type}
-Severity: ${pattern.severity}
-Description: ${pattern.description}
+        Severity: ${pattern.severity}
+        Description: ${pattern.description}
 Entities involved: ${pattern.entities.join(", ")}
-Details: ${JSON.stringify(pattern.details)}
+        Details: ${JSON.stringify(pattern.details)}
 
-Respond in JSON with:
-{
-  "risk_score": <number 0-100>,
-  "explanation": "<detailed explanation in Portuguese>"
-}
+        Respond in JSON with:
+        {
+            "risk_score": <number 0 - 100 >,
+                "explanation": "<detailed explanation in Portuguese>"
+        }
 
 Respond ONLY with the JSON, no additional text.`;
 
@@ -307,14 +383,14 @@ export async function getSuspiciousEntities(limit: number = 20): Promise<Array<{
     const session = getSession();
     try {
         const result = await session.run(`
-            MATCH (e:Entity)
+        MATCH(e: Entity)
             WHERE e.risk_score IS NOT NULL AND e.risk_score > 0
-            OPTIONAL MATCH (e)-[r]-()
+            OPTIONAL MATCH(e) - [r] - ()
             RETURN e.name AS name, e.type AS type, e.risk_score AS risk_score,
-                   count(r) AS connections
+            count(r) AS connections
             ORDER BY e.risk_score DESC
             LIMIT $limit
-        `, { limit: limit });
+            `, { limit: limit });
 
         return result.records.map((r) => ({
             name: r.get("name"),

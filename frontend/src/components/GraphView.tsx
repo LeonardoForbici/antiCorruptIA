@@ -166,6 +166,20 @@ const GraphView: React.FC<GraphViewProps> = ({ refreshKey, onSelectEntity }) => 
         } as cytoscape.CoseLayoutOptions).run();
     };
 
+    const handleRemoveSelected = () => {
+        if (!cyRef.current) return;
+        const selected = cyRef.current.$(':selected');
+        if (selected.length > 0) cyRef.current.remove(selected);
+        setSelectedNode(null);
+    };
+
+    const handleClearGraph = () => {
+        setGraphData(null);
+        setSelectedNode(null);
+        setTypeFilter('');
+        setStateFilter('');
+    };
+
     return (
         <div className="animate-in" style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 8 }}>
             {/* Filter Bar */}
@@ -251,9 +265,15 @@ const GraphView: React.FC<GraphViewProps> = ({ refreshKey, onSelectEntity }) => 
                     )}
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
+                    {selectedNode && (
+                        <button className="btn btn-secondary btn-sm" onClick={handleRemoveSelected} style={{ color: 'var(--danger)', borderColor: 'var(--danger-border)' }}>
+                            🗑️ Remover Nó
+                        </button>
+                    )}
                     <button className="btn btn-secondary btn-sm" onClick={handleFit}>📐 Ajustar</button>
                     <button className="btn btn-secondary btn-sm" onClick={handleCenter}>🎯 Centro</button>
                     <button className="btn btn-secondary btn-sm" onClick={handleRelayout}>🔄 Reorganizar</button>
+                    <button className="btn btn-secondary btn-sm" onClick={handleClearGraph} style={{ color: '#f59e0b', borderColor: '#f59e0b' }}>🧹 Limpar Tela</button>
                 </div>
             </div>
 

@@ -1,10 +1,13 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
     getImportStatus,
     importIbge,
     importCnpj,
     importTransparencia,
     importTse,
+    importLicitacoes,
+    importEmendas,
+    importSancoes,
     fetchLocalDatasets,
     removeLocalDataset,
 } from '../services/api';
@@ -43,6 +46,27 @@ const DATA_SOURCES = [
         description: 'Candidatos, partidos e bens',
         detail: 'dadosabertos.tse.jus.br',
     },
+    {
+        id: 'licitacao',
+        icon: '📝',
+        name: 'Licitações e Contratos',
+        description: 'Compras públicas e fornecedores',
+        detail: 'portaldatransparencia.gov.br (Manual Upload)',
+    },
+    {
+        id: 'emendas',
+        icon: '💸',
+        name: 'Emendas Parlamentares',
+        description: 'Destinação de verbas por políticos',
+        detail: 'portaldatransparencia.gov.br (Manual Upload)',
+    },
+    {
+        id: 'sancoes',
+        icon: '🚫',
+        name: 'Sanções (CEIS / CNEP)',
+        description: 'Empresas inidôneas e punidas',
+        detail: 'portaldatransparencia.gov.br (Manual Upload)',
+    },
 ];
 
 const ImportDashboard: React.FC<ImportDashboardProps> = ({ onDataChanged }) => {
@@ -71,24 +95,50 @@ const ImportDashboard: React.FC<ImportDashboardProps> = ({ onDataChanged }) => {
         return () => clearInterval(interval);
     }, [refreshJobsAndDatasets]);
 
+    const fileInputRef = useRef<HTMLInputElement>(null);
+    const [uploadSource, setUploadSource] = useState<string | null>(null);
+
+    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file || !uploadSource) return;
+
+        e.target.value = ''; // Reset for consecutive uploads
+
+        setLoading((prev) => ({ ...prev, [uploadSource]: true }));
+        setMessage(null);
+        try {
+            let result;
+            if (uploadSource === 'licitacao') result = await importLicitacoes(file);
+            else if (uploadSource === 'emendas') result = await importEmendas(file);
+            else if (uploadSource === 'sancoes') result = await importSancoes(file);
+
+            setMessage(`✅ Upload ${uploadSource.toUpperCase()} iniciado (Job: ${result?.jobId})`);
+            onDataChanged();
+            await refreshJobsAndDatasets();
+        } catch (err) {
+            setMessage(`❌ Erro no upload: ${(err as Error).message}`);
+        } finally {
+            setLoading((prev) => ({ ...prev, [uploadSource]: false }));
+            setUploadSource(null);
+        }
+    };
+
     const handleImport = async (sourceId: string) => {
+        if (['licitacao', 'emendas', 'sancoes'].includes(sourceId)) {
+            setUploadSource(sourceId);
+            fileInputRef.current?.click();
+            return;
+        }
+
         setLoading((prev) => ({ ...prev, [sourceId]: true }));
         setMessage(null);
         try {
             let result;
             switch (sourceId) {
-                case 'ibge':
-                    result = await importIbge();
-                    break;
-                case 'cnpj':
-                    result = await importCnpj({ maxFiles: 1 });
-                    break;
-                case 'transparencia':
-                    result = await importTransparencia();
-                    break;
-                case 'tse':
-                    result = await importTse();
-                    break;
+                case 'ibge': result = await importIbge(); break;
+                case 'cnpj': result = await importCnpj({ maxFiles: 1 }); break;
+                case 'transparencia': result = await importTransparencia(); break;
+                case 'tse': result = await importTse(); break;
             }
             setMessage(`✅ Importação ${sourceId.toUpperCase()} iniciada (Job: ${result?.jobId})`);
             onDataChanged();
@@ -142,6 +192,8 @@ const ImportDashboard: React.FC<ImportDashboardProps> = ({ onDataChanged }) => {
 
     return (
         <div className="animate-in">
+            <input type="file" ref={fileInputRef} style={{ display: 'none' }} onChange={handleFileChange} accept=".csv,.zip" />
+
             {message && (
                 <div className={`alert ${message.startsWith('✅') ? 'alert-success' : 'alert-danger'}`} style={{ marginBottom: 16 }}>
                     {message}
@@ -182,10 +234,10 @@ const ImportDashboard: React.FC<ImportDashboardProps> = ({ onDataChanged }) => {
                                     disabled={loading[source.id]}
                                     style={{ flex: 1 }}
                                 >
-                                    {loading[source.id] ? (
-                                        <><span className="spinner" /> Iniciando...</>
+                                    {loading[source.id] || uploadSource === source.id ? (
+                                        <><span className="spinner" /> Processando...</>
                                     ) : (
-                                        `📥 Importar`
+                                        ['licitacao', 'emendas', 'sancoes'].includes(source.id) ? `📂 Selecionar Arquivo` : `📥 Importar`
                                     )}
                                 </button>
                             </div>
